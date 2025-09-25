@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  # Backend Service (Spring Boot)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: learning-hub-backend
+    ports:
+      - "8082:8082"
+    environment:
+      - SPRING_PROFILES_ACTIVE=external
+      - SPRING_DATASOURCE_URL=jdbc:mysql://host.docker.internal:3306/LMS?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=puru8975
+      - JWT_SECRET=mySecureJwtSecretKeyForDevelopment12345678901234567890
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - LOGGING_LEVEL_COM_EXAMPLE_DEMO=DEBUG
+    networks:
+      - learning-hub-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8082/actuator/health", "||", "exit", "1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+
+  # Frontend Service (React + Vite + Nginx)
+  frontend:
+    build:
+      context: ./learning_hub_frontend
+      dockerfile: Dockerfile
+    container_name: learning-hub-frontend
+    ports:
+      - "80:80"
+    environment:
+      - REACT_APP_API_BASE_URL=http://localhost:8082
+      - NODE_ENV=production
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - learning-hub-network
+    restart: unless-stopped
+
+  # H2 Database for Development (optional)
+  h2-db:
+    image: oscarfonts/h2:latest
+    container_name: learning-hub-h2
+    ports:
+      - "8083:8080"
+      - "9092:9092"
+    environment:
+      - H2_OPTIONS=-tcp -tcpAllowOthers -web -webAllowOthers
+    volumes:
+      - h2_data:/opt/h2-data
+    networks:
+      - learning-hub-network
+    restart: unless-stopped
+    profiles:
+      - dev
+
+networks:
+  learning-hub-network:
+    driver: bridge
+
+volumes:
+  h2_data:
